@@ -27,7 +27,8 @@ exports.createCase = async (req, res) => {
         params: {
           q: `${city}, ${state}, India`,
           format: "json",
-          limit: 1
+          limit: 1,
+          "accept-language": "en"
         },
         headers: {
           "User-Agent": "Udaan-ChildLabour-Project"
