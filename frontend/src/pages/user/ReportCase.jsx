@@ -42,32 +42,101 @@ export default function ReportCase() {
       async (position) => {
         const { latitude, longitude } = position.coords;
         try {
+          // Use zoom=18 for precise street-level + POI details
           const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&accept-language=en`
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&namedetails=1&extratags=1&accept-language=en`
           );
           const data = await res.json();
-          
+
           if (data.address) {
-            const { road, suburb, neighbourhood, city, town, village, state, state_district } = data.address;
-            setForm(prev => ({
+            const addr = data.address;
+
+            // Build the best address: prefer POI/place name over just a road
+            // Nominatim puts place names in: amenity, building, tourism,
+            // leisure, shop, office, university, school, college, etc.
+            const placeName =
+              addr.amenity ||
+              addr.building ||
+              addr.tourism ||
+              addr.leisure ||
+              addr.shop ||
+              addr.office ||
+              addr.university ||
+              addr.school ||
+              addr.college ||
+              addr.aeroway ||
+              addr.historic ||
+              null;
+
+            // Road / area fallback
+            const roadName =
+              addr.road || addr.pedestrian || addr.footway || addr.path || "";
+            const areaName =
+              addr.suburb ||
+              addr.neighbourhood ||
+              addr.quarter ||
+              addr.hamlet ||
+              "";
+
+            // Compose a meaningful address string
+            let addressParts = [];
+            if (placeName) addressParts.push(placeName);
+            if (roadName) addressParts.push(roadName);
+            if (areaName && areaName !== placeName)
+              addressParts.push(areaName);
+
+            // If Nominatim returned a top-level name (e.g. "Lovely Professional University")
+            // and we didn't already capture it, prepend it
+            if (
+              data.name &&
+              !addressParts.includes(data.name) &&
+              data.name !== roadName
+            ) {
+              addressParts.unshift(data.name);
+            }
+
+            const finalAddress =
+              addressParts.length > 0
+                ? addressParts.join(", ")
+                : data.display_name || "";
+
+            // City: prefer city > town > village > county > state_district
+            const finalCity =
+              addr.city ||
+              addr.town ||
+              addr.village ||
+              addr.county ||
+              addr.state_district ||
+              "";
+
+            setForm((prev) => ({
               ...prev,
-              address: road || suburb || neighbourhood || prev.address,
-              city: city || town || village || state_district || prev.city,
-              state: state || prev.state
+              address: finalAddress || prev.address,
+              city: finalCity || prev.city,
+              state: addr.state || prev.state,
             }));
             alert("Location updated successfully!");
           }
         } catch (err) {
           console.error("Reverse geocoding error:", err);
-          alert("Could not determine exact address, but coordinates were detected.");
+          alert(
+            "Could not determine exact address, but coordinates were detected."
+          );
         } finally {
           setLocating(false);
         }
       },
       (err) => {
         console.error("Geolocation error:", err);
-        alert("Failed to get your location. Please ensure location access is enabled.");
+        alert(
+          "Failed to get your location. Please ensure location access is enabled."
+        );
         setLocating(false);
+      },
+      {
+        enableHighAccuracy: true, // Use GPS for precise location
+        timeout: 15000,
+        maximumAge: 0, // Always get fresh position
       }
     );
   };
